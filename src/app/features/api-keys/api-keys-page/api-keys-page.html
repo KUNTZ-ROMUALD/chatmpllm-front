@@ -14,13 +14,6 @@
     </div>
 
     <div class="page-actions">
-      <button mat-stroked-button type="button">
-        <mat-icon>sync</mat-icon>
-        <span>Tester tout</span>
-      </button>
-
-
-
       <a mat-stroked-button routerLink="/chat">
         <mat-icon>arrow_back</mat-icon>
         <span>Retour au Chat</span>
@@ -44,11 +37,6 @@
           navigateur. Le serveur AI Nexus n'en conserve aucune trace.
         </span>
       </div>
-
-      <a mat-stroked-button routerLink="/chat" class="banner-action">
-        <mat-icon>arrow_back</mat-icon>
-        <span>Retour au Chat</span>
-      </a>
     </section>
   }
 
@@ -65,299 +53,12 @@
       </button>
     </section>
   } @else {
-    <section
-      class="provider-priority"
-      aria-labelledby="provider-priority-title"
-    >
-      <div class="provider-priority__icon" aria-hidden="true">
-        <mat-icon>low_priority</mat-icon>
-      </div>
-
-      <div class="provider-priority__content">
-        <p class="provider-priority__eyebrow">Sélection dans le Chat</p>
-        <h2 id="provider-priority-title">Priorité du provider</h2>
-        <p>{{ providerPriorityMessage() }}</p>
-
-        @if (
-          providersWithActiveKeys().length > 1 &&
-          retainedChatProvider() === null
-          ) {
-          <div
-            class="provider-priority__candidates"
-            aria-label="Providers éligibles"
-          >
-            @for (provider of providersWithActiveKeys(); track provider.id) {
-              <span>{{ provider.name }}</span>
-            }
-          </div>
-        }
-
-        <p class="provider-priority__model-note">
-          Le modèle par défaut est défini par le provider, indépendamment de sa
-          clé API. Ajouter ou supprimer une clé ne change pas ce modèle.
-        </p>
-      </div>
-    </section>
 
     @if (defaultModelsError(); as error) {
       <p class="notice notice--error" role="alert">{{ error }}</p>
     }
 
-    <section class="settings-card">
-      <div class="settings-card__heading">
-        <div>
-          <h2>Ajouter une nouvelle clé API</h2>
-          <p>
-            @if (isGuestMode()) {
-              Enregistrez une clé d'API sécurisée pour connecter un fournisseur.
-            } @else {
-              Enregistrez une clé d'API sécurisée pour connecter un fournisseur.
-            }
-          </p>
-        </div>
-        <span class="encryption-badge">
-          Chiffrement client AES-GCM 256
-        </span>
-      </div>
 
-      @if (providers().length === 0) {
-        <p class="empty-state">
-          Aucun fournisseur actif n’est disponible pour le moment.
-        </p>
-      } @else {
-        <div class="provider-select-row">
-          <mat-form-field appearance="outline" class="provider-select">
-            <mat-label>Fournisseur</mat-label>
-            <mat-select
-              [value]="selectedProviderId()"
-              [disabled]="isSaving() || isDeleting()"
-              (selectionChange)="onProviderSelectionChange($event.value)"
-            >
-              <mat-option [value]="null">Choisir un fournisseur</mat-option>
-              @for (provider of providers(); track provider.id) {
-                <mat-option [value]="provider.id">
-                  {{ provider.name }}
-                </mat-option>
-              }
-            </mat-select>
-          </mat-form-field>
-
-          @if (!isGuestMode()) {
-            <mat-form-field appearance="outline" class="provider-select">
-              <mat-label>Nom / Libellé</mat-label>
-              <input
-                matInput
-                type="text"
-                [formControl]="keyForm.controls.keyLabel"
-                maxlength="120"
-                placeholder="Ex: Clé de production - Projets Web"
-                autocomplete="off"
-              />
-            </mat-form-field>
-          }
-        </div>
-      }
-
-      @if (selectedProvider(); as provider) {
-        <section class="key-section" aria-live="polite">
-          <div class="key-section__heading">
-            <div>
-              <h2>{{ provider.name }}</h2>
-              <p>
-                @if (selectedKeyStatus(); as keyStatus) {
-                  @if (keyStatus.isActive) {
-                    <span class="status status--active">Clé active</span>
-                  } @else {
-                    <span class="status status--inactive">Clé inactive</span>
-                  }
-                } @else {
-                  <span class="status status--empty">
-                    Aucune clé configurée
-                  </span>
-                }
-              </p>
-            </div>
-
-            @if (selectedKeyStatus()) {
-              @if (!isEditorOpen()) {
-                <button
-                  mat-button
-                  type="button"
-                  [disabled]="isSaving() || isDeleting()"
-                  (click)="startEditing()"
-                >
-                  Remplacer la clé
-                </button>
-              }
-            }
-          </div>
-
-          @if (selectedKeyStatus(); as keyStatus) {
-            @if (!isEditorOpen()) {
-              <div class="masked-key">
-                <span class="masked-key__label">Clé enregistrée</span>
-                <code aria-label="Clé API masquée">
-                  ••••••••
-                  @if (keyStatus.keyLast4) {
-                    {{ keyStatus.keyLast4 }}
-                  }
-                </code>
-                @if (keyStatus.keyLabel) {
-                  <span class="masked-key__name">
-                    {{ keyStatus.keyLabel }}
-                  </span>
-                }
-              </div>
-
-              <div class="key-actions">
-                <button
-                  mat-button
-                  color="warn"
-                  type="button"
-                  [disabled]="isSaving() || isDeleting()"
-                  (click)="requestDeleteConfirmation()"
-                >
-                  Supprimer
-                </button>
-              </div>
-            }
-          }
-
-          @if (isEditorOpen()) {
-            <form
-              class="key-form"
-              [formGroup]="keyForm"
-              autocomplete="off"
-              (ngSubmit)="saveKey()"
-            >
-              <h3>
-                @if (selectedKeyStatus()) {
-                  Remplacer la clé API
-                } @else {
-                  Ajouter une clé API
-                }
-              </h3>
-
-              <mat-form-field appearance="outline">
-                <mat-label>Clé secrète d'API</mat-label>
-                <input
-                  matInput
-                  type="password"
-                  formControlName="apiKey"
-                  placeholder="sk-... ou mis-..."
-                  autocomplete="off"
-                  spellcheck="false"
-                  required
-                />
-
-                @if (
-                  keyForm.controls.apiKey.touched &&
-                  keyForm.controls.apiKey.hasError('required')
-                  ) {
-                  <mat-error>La clé API est requise.</mat-error>
-                } @else if (
-                  keyForm.controls.apiKey.touched &&
-                  keyForm.controls.apiKey.hasError('whitespaceOnly')
-                  ) {
-                  <mat-error>
-                    La clé ne peut pas être vide ou composée uniquement
-                    d'espaces.
-                  </mat-error>
-                }
-              </mat-form-field>
-
-              @if (operationError(); as error) {
-                <p class="notice notice--error" role="alert">{{ error }}</p>
-              }
-
-              <div class="form-actions">
-                <span class="local-encryption-note">
-                  <mat-icon>verified_user</mat-icon>
-                  Chiffré localement avec AES-GCM 256 dans votre navigateur
-                </span>
-
-                <button
-                  mat-flat-button
-                  color="primary"
-                  type="submit"
-                  [disabled]="isSaving() || isDeleting() || keyForm.invalid"
-                >
-                  @if (isSaving()) {
-                    Enregistrement…
-                  } @else if (selectedKeyStatus()) {
-                    Remplacer la clé
-                  } @else {
-                    Enregistrer la clé
-                  }
-                </button>
-
-                @if (selectedKeyStatus()) {
-                  <button
-                    mat-button
-                    type="button"
-                    [disabled]="isSaving() || isDeleting()"
-                    (click)="cancelEditing()"
-                  >
-                    Annuler
-                  </button>
-                }
-              </div>
-            </form>
-          }
-
-          @if (isDeleteConfirmationOpen()) {
-            <div class="delete-confirmation" role="alert">
-              <p>
-                Supprimer la clé de {{ provider.name }} ? Cette action est
-                définitive.
-              </p>
-
-              <div class="form-actions">
-                <button
-                  mat-flat-button
-                  color="warn"
-                  type="button"
-                  [disabled]="isDeleting()"
-                  (click)="deleteSelectedKey()"
-                >
-                  @if (isDeleting()) {
-                    Suppression…
-                  } @else {
-                    Confirmer la suppression
-                  }
-                </button>
-
-                <button
-                  mat-button
-                  type="button"
-                  [disabled]="isDeleting()"
-                  (click)="cancelDelete()"
-                >
-                  Annuler
-                </button>
-              </div>
-            </div>
-          }
-
-          @if (feedbackMessage(); as feedback) {
-            <p class="notice notice--success" role="status">
-              {{ feedback }}
-            </p>
-          }
-          @if (isResolvingDefaultModel()) {
-            <p class="notice" role="status">
-              La clé est enregistrée. Résolution du modèle par défaut…
-            </p>
-          }
-
-          @if (operationError(); as error) {
-            @if (!isEditorOpen()) {
-              <p class="notice notice--error" role="alert">{{ error }}</p>
-            }
-          }
-        </section>
-      }
-    </section>
 
     <section class="configured-providers">
       <div class="section-heading-row">
@@ -439,6 +140,7 @@
               <button
                 mat-button
                 type="button"
+                [disabled]="isSaving() || isDeleting()"
                 (click)="openEditorForProvider(provider.id)"
               >
                 @if (keyStatusFor(provider.id)) {
@@ -447,7 +149,163 @@
                   Configurer
                 }
               </button>
+
+              @if (keyStatusFor(provider.id)) {
+                <button
+                  mat-button
+                  color="warn"
+                  type="button"
+                  [disabled]="isSaving() || isDeleting()"
+                  (click)="openDeleteConfirmationForProvider(provider.id)"
+                >
+                  Supprimer
+                </button>
+              }
             </div>
+            @if (selectedProviderId() === provider.id && isEditorOpen()) {
+              <form
+                class="key-form provider-key-editor"
+                [formGroup]="keyForm"
+                autocomplete="off"
+                (ngSubmit)="saveKey()"
+              >
+                <h3>
+                  @if (keyStatusFor(provider.id)) {
+                    Remplacer la clé API de {{ provider.name }}
+                  } @else {
+                    Ajouter une clé API pour {{ provider.name }}
+                  }
+                </h3>
+
+                @if (!isGuestMode()) {
+                  <mat-form-field appearance="outline">
+                    <mat-label>Nom / Libellé</mat-label>
+                    <input
+                      matInput
+                      type="text"
+                      formControlName="keyLabel"
+                      maxlength="120"
+                      placeholder="Ex. Clé de production"
+                      autocomplete="off"
+                    />
+                  </mat-form-field>
+                }
+
+                <mat-form-field appearance="outline">
+                  <mat-label>Clé secrète d’API</mat-label>
+                  <input
+                    matInput
+                    type="password"
+                    formControlName="apiKey"
+                    placeholder="sk-... ou mis-..."
+                    autocomplete="off"
+                    spellcheck="false"
+                    required
+                  />
+
+                  @if (
+                    keyForm.controls.apiKey.touched &&
+                    keyForm.controls.apiKey.hasError('required')
+                    ) {
+                    <mat-error>La clé API est requise.</mat-error>
+                  } @else if (
+                    keyForm.controls.apiKey.touched &&
+                    keyForm.controls.apiKey.hasError('whitespaceOnly')
+                    ) {
+                    <mat-error>
+                      La clé ne peut pas être vide ou composée uniquement d’espaces.
+                    </mat-error>
+                  }
+                </mat-form-field>
+
+                <div class="form-actions">
+      <span class="local-encryption-note">
+        <mat-icon>verified_user</mat-icon>
+        Chiffré localement avec AES-GCM 256 dans votre navigateur
+      </span>
+
+                  <button
+                    mat-flat-button
+                    color="primary"
+                    type="submit"
+                    [disabled]="isSaving() || isDeleting() || keyForm.invalid"
+                  >
+                    @if (isSaving()) {
+                      Enregistrement…
+                    } @else if (keyStatusFor(provider.id)) {
+                      Remplacer la clé
+                    } @else {
+                      Enregistrer la clé
+                    }
+                  </button>
+
+                  <button
+                    mat-button
+                    type="button"
+                    [disabled]="isSaving() || isDeleting()"
+                    (click)="cancelEditing()"
+                  >
+                    Annuler
+                  </button>
+                </div>
+              </form>
+            }
+
+            @if (
+              selectedProviderId() === provider.id &&
+              isDeleteConfirmationOpen()
+              ) {
+              <div class="delete-confirmation provider-key-editor" role="alert">
+                <p>
+                  Supprimer la clé de {{ provider.name }} ? Cette action est définitive.
+                </p>
+
+                <div class="form-actions">
+                  <button
+                    mat-flat-button
+                    color="warn"
+                    type="button"
+                    [disabled]="isDeleting() || isSaving()"
+                    (click)="deleteSelectedKey()"
+                  >
+                    @if (isDeleting()) {
+                      Suppression…
+                    } @else {
+                      Confirmer la suppression
+                    }
+                  </button>
+
+                  <button
+                    mat-button
+                    type="button"
+                    [disabled]="isDeleting()"
+                    (click)="cancelDelete()"
+                  >
+                    Annuler
+                  </button>
+                </div>
+              </div>
+            }
+
+            @if (selectedProviderId() === provider.id) {
+              @if (operationError(); as error) {
+                <p class="notice notice--error provider-key-editor" role="alert">
+                  {{ error }}
+                </p>
+              }
+
+              @if (feedbackMessage(); as feedback) {
+                <p class="notice notice--success provider-key-editor" role="status">
+                  {{ feedback }}
+                </p>
+              }
+
+              @if (isResolvingDefaultModel()) {
+                <p class="notice provider-key-editor" role="status">
+                  La clé est enregistrée. Résolution du modèle par défaut…
+                </p>
+              }
+            }
           </article>
         }
       </div>

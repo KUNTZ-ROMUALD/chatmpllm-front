@@ -393,6 +393,11 @@
   color: #53606e;
 }
 
+.provider-key-editor {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
 @media (max-width: 980px) {
   .page-header,
   .security-banner,

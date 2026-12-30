@@ -1,4 +1,9 @@
 export type MessageRole = 'system' | 'user' | 'assistant' | 'tool';
+export type ConversationAttachmentStatus =
+  | 'pending'
+  | 'processing'
+  | 'ready'
+  | 'failed';
 
 export interface Page<T> {
   items: T[];
@@ -41,6 +46,7 @@ export interface ConversationMessage {
   tokenCount: number | null;
   createdAt: string;
   updatedAt: string;
+  attachments: ConversationMessageAttachment[];
 }
 
 export interface CreateConversationInput {
@@ -56,8 +62,17 @@ export interface UpdateConversationInput {
   isArchived?: boolean;
 }
 
-
-
+export interface ConversationMessageAttachment {
+  id: string;
+  conversationId: string;
+  messageId: string;
+  originalFilename: string;
+  detectedContentType: string;
+  sizeBytes: number;
+  status: ConversationAttachmentStatus;
+  createdAt: string;
+  updatedAt: string;
+}
 /**
  * system message and tool is not display inside the fil user
  * this function is unique source the decide which roles to display
@@ -108,3 +123,5 @@ export function hasNextPage<T>(page: Page<T>): boolean {
 function assertNever(value: never): never {
   throw new Error(`Rôle de message non pris en charge : ${String(value)}`);
 }
+
+

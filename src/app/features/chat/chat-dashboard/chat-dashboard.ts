@@ -24,7 +24,7 @@ import {
   catchError,
   finalize,
   forkJoin,
-  map,
+  map, Observable,
   of,
   Subject,
   switchMap,
@@ -50,6 +50,15 @@ import {
 } from '../chat-scroll.utils';
 import type { RichMessageRenderState } from '../rich-message.models';
 import { RichMessage } from '../rich-message/rich-message';
+import { ChatAttachmentList } from '../chat-attachment-list/chat-attachment-list';
+import { ChatAttachmentsApiService } from '../chat-attachments-api.service';
+import type { ChatMessageAttachmentView } from '../chat-attachments.models';
+import type {
+  AttachmentUploadItemResponse,
+  ChatAttachmentDraft,
+} from '../chat-attachments.models';
+import type { GuestHistoryItem } from '../chat-stream.models';
+
 
 interface ChatMessageView {
   id: string;
@@ -57,12 +66,28 @@ interface ChatMessageView {
   label: string;
   content: string;
   isUnsaved: boolean;
+  attachments: readonly ChatMessageAttachmentView[];
 }
+
 interface ProviderModelsResult {
   providerId: string | null;
   models: ProviderModelRead[];
   defaultModel: ProviderModelRead | null;
 }
+
+const MAX_CHAT_ATTACHMENTS = 5;
+const MAX_ATTACHMENT_SIZE_BYTES = 25_000_000;
+const ALLOWED_ATTACHMENT_EXTENSIONS = new Set([
+  'pdf',
+  'doc',
+  'docx',
+  'png',
+  'jpg',
+  'jpeg',
+  'webp',
+  'txt',
+  'md',
+]);
 
 @Component({
   selector: 'app-chat-dashboard',
@@ -72,6 +97,7 @@ interface ProviderModelsResult {
     MatButtonModule,
     MatProgressSpinnerModule,
     RichMessage,
+    ChatAttachmentList,
   ],
   templateUrl: './chat-dashboard.html',
   styleUrl: './chat-dashboard.scss',
@@ -91,6 +117,18 @@ export class ChatDashboard implements OnInit {
   private readonly chatDefaultSelectionResolver =
     inject(ChatDefaultSelectionResolver);
   private readonly apiKeysApi = inject(ApiKeysApiService);
+  private readonly chatAttachmentsApi = inject(ChatAttachmentsApiService);
+  @ViewChild('attachmentInput')
+  private attachmentInput?: ElementRef<HTMLInputElement>;
+
+  readonly attachments = signal<ChatAttachmentDraft[]>([]);
+  readonly attachmentSelectionError = signal<string | null>(null);
+  readonly isAttachmentUploadInProgress = signal(false);
+  readonly pendingUserAttachments =
+    signal<ChatMessageAttachmentView[]>([]);
+
+
+  private attachmentSequence = 0;
 
   @ViewChild('messageTextarea') messageTextarea?: ElementRef<HTMLTextAreaElement>;
   @ViewChild('chatStreamViewport')
@@ -111,6 +149,7 @@ export class ChatDashboard implements OnInit {
   readonly providers = signal<ProviderRead[]>([]);
   readonly models = signal<ProviderModelRead[]>([]);
   readonly messages = signal<ChatMessageView[]>([]);
+  readonly expandedUserMessageIds = signal<ReadonlySet<string>>(new Set());
   readonly pendingUserMessage = signal<string | null>(null);
   readonly showCurrentAssistant = signal(false);
 
@@ -139,6 +178,17 @@ export class ChatDashboard implements OnInit {
   readonly apiKeyStatuses = signal<ApiKeyStatus[]>([]);
   readonly isApiKeyStatusLoading = signal(false);
   readonly apiKeyStatusError = signal<string | null>(null);
+
+  readonly isBusy = computed(() => {
+    const status = this.chatStream.status();
+
+    return (
+      status === 'loading' ||
+      status === 'streaming' ||
+      this.isConversationLoading() ||
+      this.isAttachmentUploadInProgress()
+    );
+  });
 
   readonly selectedProviderHasActiveApiKey = computed(() => {
     const providerId = this.selectedProviderId();
@@ -214,14 +264,7 @@ export class ChatDashboard implements OnInit {
     return 'Choisir un modèle';
   });
 
-  readonly isBusy = computed(() => {
-    const status = this.chatStream.status();
-    return (
-      status === 'loading' ||
-      status === 'streaming' ||
-      this.isConversationLoading()
-    );
-  });
+
 
   readonly currentAssistantRenderState = computed<RichMessageRenderState>(() => {
     switch (this.chatStream.status()) {
@@ -237,6 +280,9 @@ export class ChatDashboard implements OnInit {
   });
 
   readonly canSend = computed(() => {
+    const attachmentsAreValid = this.attachments().every(
+      (attachment) => attachment.isValid,
+    );
     const text = this.messageDraft();
     const hasSelection =
       this.selectedProviderId() !== null && this.selectedModelId() !== null;
@@ -257,6 +303,7 @@ export class ChatDashboard implements OnInit {
       hasSelection &&
       text.trim().length > 0 &&
       text.length <= 20_000 &&
+      attachmentsAreValid &&
       apiKeyRequirementIsMet
     );
   });
@@ -301,14 +348,19 @@ export class ChatDashboard implements OnInit {
         label: 'Vous',
         content: pendingMessage,
         isUnsaved: false,
+        attachments: this.pendingUserAttachments(),
       },
     ]);
 
     this.pendingUserMessage.set(null);
+    this.pendingUserAttachments.set([]);
+    this.attachments.set([]);
     this.messageDraft.set('');
     this.resetCurrentComposerHeight();
     this.showCurrentAssistant.set(true);
   });
+
+
   private readonly autoScrollOnContentChange = effect((onCleanup) => {
     // Ces lectures rendent l'effet dépendant du contenu du fil et du stream SSE.
     this.messages();
@@ -402,6 +454,27 @@ export class ChatDashboard implements OnInit {
         this.sendMessage();
       }
     }
+  }
+  isUserMessageExpandable(content: string): boolean {
+    return content.length > 500;
+  }
+
+  isUserMessageExpanded(messageId: string): boolean {
+    return this.expandedUserMessageIds().has(messageId);
+  }
+
+  toggleUserMessageExpansion(messageId: string): void {
+    this.expandedUserMessageIds.update((currentIds) => {
+      const nextIds = new Set(currentIds);
+
+      if (nextIds.has(messageId)) {
+        nextIds.delete(messageId);
+      } else {
+        nextIds.add(messageId);
+      }
+
+      return nextIds;
+    });
   }
 
   copyMessage(content: string, id: string): void {
@@ -528,12 +601,15 @@ export class ChatDashboard implements OnInit {
     if (this.isBusy()) {
       return;
     }
-
+    this.attachments.set([]);
+    this.pendingUserAttachments.set([]);
+    this.attachmentSelectionError.set(null);
     this.archiveCurrentAssistant();
     this.chatStream.resetForConversation();
     this.activeConversationId.set(conversationId);
     this.activeConversationTitle.set(null);
     this.messages.set([]);
+    this.expandedUserMessageIds.set(new Set());
     this.chatConversation.activateConversation(conversationId);
     this.chatState.setSelection(conversationId, {
       providerId: null,
@@ -550,7 +626,9 @@ export class ChatDashboard implements OnInit {
     const previousSelection = this.chatState.getSelection(
       this.activeConversationId(),
     );
-
+    this.attachments.set([]);
+    this.pendingUserAttachments.set([]);
+    this.attachmentSelectionError.set(null);
     this.chatConversation.resetToDraft();
     this.conversationSelectionRequests.next(null);
 
@@ -560,6 +638,7 @@ export class ChatDashboard implements OnInit {
     this.chatState.setSelection(draftId, previousSelection);
 
     this.messages.set([]);
+    this.expandedUserMessageIds.set(new Set());
     this.pendingUserMessage.set(null);
     this.showCurrentAssistant.set(false);
     this.conversationError.set(null);
@@ -574,35 +653,28 @@ export class ChatDashboard implements OnInit {
       return;
     }
 
+    const selectedConversation = this.chatState.getSelection(
+      this.activeConversationId(),
+    );
+    const providerId = selectedConversation.providerId;
+    const providerModelId = selectedConversation.modelId;
+
+    if (providerId === null || providerModelId === null) {
+      return;
+    }
 
     this.autoScrollEnabled.set(true);
     this.archiveCurrentAssistant();
 
-    this.archiveCurrentAssistant();
-
     const userMessage = this.messageDraft();
-    const selection = this.chatState.getSelection(this.activeConversationId());
     const systemMessage = this.systemMessageControl.value.trim() || null;
 
-    this.pendingUserMessage.set(userMessage);
-
-    this.chatStream.send({
-      selection: {
-        providerId: selection.providerId,
-        providerModelId: selection.modelId,
-        systemMessage,
-      },
+    this.uploadQueuedAttachmentsThenSend(
       userMessage,
-      ...(this.isGuestMode()
-        ? {
-          guest: {
-            apiKey: this.guestSession.apiKeyForProvider(selection.providerId),
-            systemMessage,
-            history: this.getGuestHistory(),
-          },
-        }
-        : {}),
-    });
+      providerId,
+      providerModelId,
+      systemMessage,
+    );
   }
 
 
@@ -620,6 +692,7 @@ export class ChatDashboard implements OnInit {
     this.activeConversationTitle.set(null);
     this.messages.set([]);
     this.pendingUserMessage.set(null);
+    this.pendingUserAttachments.set([]);
     this.showCurrentAssistant.set(false);
   }
 
@@ -815,6 +888,13 @@ export class ChatDashboard implements OnInit {
               label: getMessageRoleLabel(message.role),
               content: message.content,
               isUnsaved: false,
+              attachments: message.attachments.map((attachment) => ({
+                id: attachment.id,
+                originalFilename: attachment.originalFilename,
+                detectedContentType: attachment.detectedContentType,
+                sizeBytes: attachment.sizeBytes,
+                status: attachment.status,
+              })),
             }))
         );
       });
@@ -884,12 +964,12 @@ export class ChatDashboard implements OnInit {
       });
   }
 
-  private getGuestHistory(): { role: 'user' | 'assistant'; content: string }[] {
+  private getGuestHistory(): GuestHistoryItem[] {
     const eligibleMessages = this.messages()
       .filter((message) => !message.isUnsaved)
       .slice(-20);
 
-    const history: { role: 'user' | 'assistant'; content: string }[] = [];
+    const history: GuestHistoryItem[] = [];
     let totalCharacters = 0;
 
     for (const message of eligibleMessages) {
@@ -901,10 +981,19 @@ export class ChatDashboard implements OnInit {
         continue;
       }
 
+      // Les pièces jointes d'un message utilisateur sont déjà filtrées
+      // lors de la construction de pendingUserAttachments après l'upload.
+      const attachmentIds =
+        message.role === 'user'
+          ? message.attachments.map((attachment) => attachment.id)
+          : [];
+
       history.push({
         role: message.role,
         content: message.content,
+        ...(attachmentIds.length === 0 ? {} : { attachmentIds }),
       });
+
       totalCharacters += message.content.length;
     }
 
@@ -926,6 +1015,7 @@ export class ChatDashboard implements OnInit {
           label: 'Assistant',
           content,
           isUnsaved: this.chatStream.assistantResponseNotSaved(),
+          attachments: [],
         },
       ]);
     }
@@ -976,6 +1066,311 @@ export class ChatDashboard implements OnInit {
       textarea.style.overflowY = '';
     });
   }
+  openAttachmentPicker(): void {
+    if (!this.isBusy()) {
+      this.attachmentInput?.nativeElement.click();
+    }
+  }
+
+  onAttachmentFilesSelected(event: Event): void {
+    const input = event.target;
+
+    if (!(input instanceof HTMLInputElement)) {
+      return;
+    }
+
+    this.addAttachmentFiles(Array.from(input.files ?? []));
+
+    // Permet de sélectionner de nouveau le même fichier après l'avoir retiré.
+    input.value = '';
+  }
+
+  onMessagePaste(event: ClipboardEvent): void {
+    const clipboardData = event.clipboardData;
+
+    if (!clipboardData) {
+      return;
+    }
+
+    const files = Array.from(clipboardData.items)
+      .filter((item) => item.kind === 'file')
+      .map((item) => item.getAsFile())
+      .filter((file): file is File => file !== null);
+
+    if (files.length > 0) {
+      this.addAttachmentFiles(files);
+    }
+  }
+
+  private addAttachmentFiles(selectedFiles: readonly File[]): void {
+    if (selectedFiles.length === 0) {
+      return;
+    }
+
+    this.attachmentSelectionError.set(null);
+
+    const currentAttachments = this.attachments();
+    const availableSlots = MAX_CHAT_ATTACHMENTS - currentAttachments.length;
+
+    if (selectedFiles.length > availableSlots) {
+      this.attachmentSelectionError.set(
+        `Vous pouvez joindre au maximum ${MAX_CHAT_ATTACHMENTS} fichiers.`,
+      );
+    }
+
+    const filesToAdd = selectedFiles.slice(0, Math.max(0, availableSlots));
+
+    const newAttachments = filesToAdd.map((file): ChatAttachmentDraft => {
+      const extension = this.getFileExtension(file.name);
+      const localId = `attachment-${++this.attachmentSequence}`;
+
+      if (!ALLOWED_ATTACHMENT_EXTENSIONS.has(extension)) {
+        return {
+          localId,
+          file,
+          originalFilename: file.name,
+          sizeBytes: file.size,
+          declaredFormat: extension || 'inconnu',
+          isValid: false,
+          status: 'error',
+          attachmentId: null,
+          uploadedConversationId: null,
+          detectedContentType: null,
+          errorMessage: 'Format de fichier non pris en charge.',
+          processingStatus: null,
+        };
+      }
+
+      if (file.size > MAX_ATTACHMENT_SIZE_BYTES) {
+        return {
+          localId,
+          file,
+          originalFilename: file.name,
+          sizeBytes: file.size,
+          declaredFormat: extension,
+          isValid: false,
+          status: 'error',
+          attachmentId: null,
+          uploadedConversationId: null,
+          detectedContentType: null,
+          errorMessage: 'Le fichier dépasse la limite de 25 MB.',
+          processingStatus: null,
+        };
+      }
+
+      return {
+        localId,
+        file,
+        originalFilename: file.name,
+        sizeBytes: file.size,
+        declaredFormat: extension,
+        isValid: true,
+        status: 'queued',
+        attachmentId: null,
+        uploadedConversationId: null,
+        detectedContentType: null,
+        errorMessage: null,
+        processingStatus: null,
+      };
+    });
+
+    this.attachments.update((current) => [...current, ...newAttachments]);
+  }
+
+  removeAttachment(localId: string): void {
+    this.attachments.update((current) =>
+      current.filter((attachment) => attachment.localId !== localId),
+    );
+
+    if (this.attachments().length < MAX_CHAT_ATTACHMENTS) {
+      this.attachmentSelectionError.set(null);
+    }
+  }
+
+  private getFileExtension(filename: string): string {
+    const lastDotIndex = filename.lastIndexOf('.');
+    return lastDotIndex < 0
+      ? ''
+      : filename.slice(lastDotIndex + 1).toLowerCase();
+  }
+
+  private uploadAttachment(
+    conversationId: string,
+    attachment: ChatAttachmentDraft,
+  ): Observable<boolean> {
+    this.updateAttachment(attachment.localId, {
+      status: 'uploading',
+      errorMessage: null,
+    });
+
+    return this.chatAttachmentsApi
+      .uploadFile(conversationId, attachment.file)
+      .pipe(
+        map((result) => this.applyAttachmentUploadResult(attachment,conversationId, result)),
+        catchError((error: unknown) => {
+          this.updateAttachment(attachment.localId, {
+            status: 'error',
+            errorMessage: getAttachmentUploadErrorMessage(error),
+          });
+
+          return of(false);
+        }),
+      );
+  }
+
+  private applyAttachmentUploadResult(
+    attachment: ChatAttachmentDraft,
+    conversationId: string,
+    result: AttachmentUploadItemResponse,
+  ): boolean {
+    const uploadSucceeded = result.status !== 'failed' && result.id !== null;
+
+    this.updateAttachment(attachment.localId, {
+      originalFilename: result.original_filename,
+      attachmentId: result.id,
+      uploadedConversationId: uploadSucceeded ? conversationId : null,
+      detectedContentType: result.detected_content_type,
+      processingStatus: result.status,
+      status: uploadSucceeded ? 'ready' : 'error',
+      errorMessage: uploadSucceeded
+        ? null
+        : getAttachmentServerErrorMessage(result),
+    });
+
+    return uploadSucceeded;
+  }
+
+  private updateAttachment(
+    localId: string,
+    update: Partial<ChatAttachmentDraft>,
+  ): void {
+    this.attachments.update((current) =>
+      current.map((attachment) =>
+        attachment.localId === localId
+          ? { ...attachment, ...update }
+          : attachment,
+      ),
+    );
+  }
+
+  private uploadQueuedAttachmentsThenSend(
+    userMessage: string,
+    providerId: string,
+    providerModelId: string,
+    systemMessage: string | null,
+  ): void {
+    const selection = {
+      providerId,
+      providerModelId,
+      systemMessage,
+    };
+
+    const conversationId$ = this.isAuthenticated()
+      ? this.chatConversation.ensureConversation(selection)
+      : of(this.activeConversationId());
+
+    const queuedAttachments = this.attachments().filter(
+      (attachment) => attachment.status === 'queued' || attachment.status === 'error',
+    );
+
+    const uploadStarted = queuedAttachments.length > 0;
+    this.isAttachmentUploadInProgress.set(uploadStarted);
+    this.attachmentSelectionError.set(null);
+
+    conversationId$
+      .pipe(
+        switchMap((conversationId) => {
+          const uploads$ =
+            queuedAttachments.length === 0
+              ? of<readonly boolean[]>([])
+              : forkJoin(
+                queuedAttachments.map((attachment) =>
+                  this.uploadAttachment(conversationId, attachment),
+                ),
+              );
+
+          return uploads$.pipe(
+            map((uploadResults) => ({ conversationId, uploadResults })),
+          );
+        }),
+        catchError(() => {
+          this.attachmentSelectionError.set(
+            'Impossible de préparer la conversation pour les fichiers.',
+          );
+          return of(null);
+        }),
+        finalize(() => this.isAttachmentUploadInProgress.set(false)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((result) => {
+        if (
+          result === null ||
+          result.uploadResults.some((uploadSucceeded) => !uploadSucceeded)
+        ) {
+          return;
+        }
+
+        this.dispatchChatMessage(
+          userMessage,
+          selection,
+          systemMessage,
+          result.conversationId,
+        );
+      });
+  }
+
+  private dispatchChatMessage(
+    userMessage: string,
+    selection: {
+      providerId: string | null;
+      providerModelId: string | null;
+      systemMessage: string | null;
+    },
+    systemMessage: string | null,
+    conversationId: string,
+  ): void {
+    const messageAttachments: ChatMessageAttachmentView[] = [];
+    const attachmentIds: string[] = [];
+
+    for (const attachment of this.attachments()) {
+      if (
+        attachment.attachmentId === null ||
+        attachment.uploadedConversationId !== conversationId ||
+        attachment.processingStatus === null ||
+        attachment.processingStatus === 'failed'
+      ) {
+        continue;
+      }
+
+      attachmentIds.push(attachment.attachmentId);
+      messageAttachments.push({
+        id: attachment.attachmentId,
+        originalFilename: attachment.originalFilename,
+        detectedContentType: attachment.detectedContentType,
+        sizeBytes: attachment.sizeBytes,
+        status: attachment.processingStatus,
+      });
+    }
+
+    this.pendingUserAttachments.set(messageAttachments);
+    this.pendingUserMessage.set(userMessage);
+
+    this.chatStream.send({
+      conversationId,
+      attachmentIds,
+      selection,
+      userMessage,
+      ...(this.isGuestMode()
+        ? {
+          guest: {
+            apiKey: this.guestSession.apiKeyForProvider(selection.providerId),
+            systemMessage,
+            history: this.getGuestHistory(),
+          },
+        }
+        : {}),
+    });
+  }
 
 }
 
@@ -989,4 +1384,47 @@ function getConversationErrorMessage(error: unknown): string {
   }
 
   return 'Impossible de charger cette conversation.';
+}
+
+function getAttachmentServerErrorMessage(
+  result: AttachmentUploadItemResponse,
+): string {
+  switch (result.error_code) {
+    case 'file_too_large':
+      return 'Le fichier dépasse la limite de 25 MB.';
+    case 'storage_unavailable':
+      return 'Le stockage est momentanément indisponible.';
+    case 'persistence_failed':
+      return 'Impossible d’enregistrer les informations du fichier.';
+    case 'temporary_registration_failed':
+      return 'Impossible d’enregistrer temporairement ce fichier invité.';
+    default:
+      return 'Le téléversement du fichier a échoué.';
+  }
+}
+
+function getAttachmentUploadErrorMessage(error: unknown): string {
+  if (error instanceof HttpErrorResponse) {
+    if (error.status === 403) {
+      return 'La vérification de sécurité a échoué. Réessayez.';
+    }
+
+    if (error.status === 404) {
+      return 'La conversation n’est plus disponible.';
+    }
+
+    if (error.status === 413) {
+      return 'Le fichier ou la requête dépasse la limite autorisée.';
+    }
+
+    if (error.status === 415 || error.status === 422) {
+      return 'Le fichier ou la requête n’est pas valide.';
+    }
+
+    if (error.status === 503) {
+      return 'Le service de stockage est momentanément indisponible.';
+    }
+  }
+
+  return 'Connexion impossible pendant le téléversement.';
 }

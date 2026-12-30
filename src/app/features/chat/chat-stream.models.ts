@@ -26,6 +26,7 @@ export interface MetaEvent {
   timestamp: string;
   provider: string;
   model: string;
+  warning?: string;
 }
 
 export interface TokenEvent {
@@ -62,11 +63,13 @@ export interface ConversationStreamInput {
   userMessage: string;
   temperature?: number | null;
   maxOutputTokens?: number | null;
+  attachmentIds: readonly string[];
 }
 
 export interface GuestHistoryItem {
   role: 'user' | 'assistant';
   content: string;
+  attachmentIds?: readonly string[];
 }
 
 export interface GuestStreamInput {
@@ -79,6 +82,8 @@ export interface GuestStreamInput {
   history?: GuestHistoryItem[];
   temperature?: number | null;
   maxOutputTokens?: number | null;
+  conversationId: string;
+  attachmentIds: readonly string[];
 }
 
 export type StreamInput = ConversationStreamInput | GuestStreamInput;

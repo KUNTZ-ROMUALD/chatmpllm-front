@@ -1,5 +1,12 @@
 <div class="chat-container">
-
+  <input
+    #attachmentInput
+    class="attachment-file-input"
+    type="file"
+    multiple
+    accept=".pdf,.doc,.docx,.png,.jpg,.jpeg,.webp,.txt,.md"
+    (change)="onAttachmentFilesSelected($event)"
+  />
   @if (messages().length === 0 && !showCurrentAssistant()) {
     <!-- VUE D'ACCUEIL CENTRALISÉE (Style Claude) -->
     <section class="welcome-viewport" aria-label="Accueil du Chat">
@@ -16,6 +23,19 @@
 
         <!-- Carte Input Principale Centrée -->
         <div class="composer-card composer-card--welcome">
+          @if (attachments().length > 0) {
+            <app-chat-attachment-list
+              [attachments]="attachments()"
+              (removeAttachment)="removeAttachment($event)"
+            />
+          }
+
+          @if (attachmentSelectionError(); as attachmentError) {
+            <p class="attachment-selection-error" role="alert">
+              {{ attachmentError }}
+            </p>
+          }
+
           <textarea
             #messageTextarea
             class="composer-textarea"
@@ -26,7 +46,10 @@
             [disabled]="isBusy()"
             (input)="onMessageInput($event)"
             (keydown)="onKeyDown($event)"
+            (paste)="onMessagePaste($event)"
           ></textarea>
+
+          <!-- Conserver ici le composer-card__footer existant -->
 
           <div class="composer-card__footer">
             <div class="composer-card__left">
@@ -34,6 +57,8 @@
                 type="button"
                 class="composer-tool-btn"
                 title="Joindre un fichier ou document"
+                [disabled]="isBusy()"
+                (click)="openAttachmentPicker()"
               >
                 <mat-icon>attach_file</mat-icon>
               </button>
@@ -82,42 +107,13 @@
         }
 
         <p class="disclaimer-text">
-          AI Nexus orchestre des LLMs tiers. Les réponses peuvent contenir des inexactitudes factuelles.
+          ChatMP orchestre des LLMs tiers. Les réponses peuvent contenir des inexactitudes factuelles.
         </p>
       </div>
     </section>
   } @else {
     <!-- VUE DU FLUX DE CONVERSATION (Canonical Dashboard) -->
-    <header class="chat-thread-header">
-      <div class="thread-header-left">
-        <button
-          type="button"
-          class="model-pill-btn"
-          (click)="navigateToProviders()"
-          title="Modifier le fournisseur et le modèle"
-        >
-          <span class="model-pill-dot"></span>
-          <span class="model-pill-name">{{ selectedModelDisplayName() }}</span>
-          <mat-icon class="model-pill-icon">tune</mat-icon>
-        </button>
 
-        <span class="thread-title">
-          {{ activeConversationTitle() ?? 'Discussion en cours' }}
-        </span>
-      </div>
-
-      <div class="thread-header-right">
-        <button
-          type="button"
-          class="new-chat-btn"
-          [disabled]="isBusy()"
-          (click)="startNewConversation()"
-        >
-          <mat-icon>add</mat-icon>
-          <span>Nouvelle conversation</span>
-        </button>
-      </div>
-    </header>
 
     @if (conversationError(); as error) {
       <div class="alert-banner alert-banner--error" role="alert">
@@ -137,7 +133,17 @@
         }
       </div>
     }
-
+    @if (chatStream.warning(); as streamWarning) {
+      <div
+        class="alert-banner alert-banner--warning"
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+      >
+        <mat-icon aria-hidden="true">info</mat-icon>
+        <span>{{ streamWarning }}</span>
+      </div>
+    }
     <!-- Fil des messages -->
     <div class="chat-stream-frame">
       <main class="chat-stream-viewport"
@@ -159,9 +165,38 @@
           @if (message.role === 'user') {
             <div class="message-row message-row--user">
               <div class="user-bubble-container">
-                <div class="user-bubble">
-                  {{ message.content }}
-                </div>
+                <div
+                  class="user-bubble"
+                  [class.user-bubble--collapsed]="
+                    isUserMessageExpandable(message.content) &&
+                    !isUserMessageExpanded(message.id)
+                  "
+                                  [id]="'user-message-content-' + message.id"
+                                >
+                                  {{ message.content }}
+                                </div>
+
+                                @if (isUserMessageExpandable(message.content)) {
+                                  <button
+                                    type="button"
+                                    class="user-message-toggle"
+                                    [attr.aria-expanded]="isUserMessageExpanded(message.id)"
+                                    [attr.aria-controls]="'user-message-content-' + message.id"
+                                    (click)="toggleUserMessageExpansion(message.id)"
+                                  >
+                    <span>
+                      {{ isUserMessageExpanded(message.id) ? 'Réduire' : 'Afficher plus' }}
+                    </span>
+                                    <mat-icon aria-hidden="true">
+                                      {{ isUserMessageExpanded(message.id) ? 'expand_less' : 'expand_more' }}
+                                    </mat-icon>
+                                  </button>
+                                }
+                <app-chat-attachment-list
+                  [attachments]="[]"
+                  [displayMode]="'message'"
+                  [messageAttachments]="message.attachments"
+                />
                 <div class="message-meta">
                   <span>Vous</span>
                   <span>•</span>
@@ -282,12 +317,24 @@
 
     <!-- Zone de saisie fixée en bas -->
     <footer class="bottom-composer-wrapper">
-
       <div
         class="composer-card composer-card--bottom"
         [class.composer-card--expanded]="isComposerExpanded()"
+        [class.composer-card--with-attachments]="attachments().length > 0"
       >
-        <!-- Zone de saisie -->
+        @if (attachments().length > 0) {
+          <app-chat-attachment-list
+            [attachments]="attachments()"
+            (removeAttachment)="removeAttachment($event)"
+          />
+        }
+
+        @if (attachmentSelectionError(); as attachmentError) {
+          <p class="attachment-selection-error" role="alert">
+            {{ attachmentError }}
+          </p>
+        }
+
         <textarea
           #messageTextarea
           class="composer-textarea composer-textarea--bottom"
@@ -300,6 +347,8 @@
           (keydown)="onKeyDown($event)"
         ></textarea>
 
+        <!-- Conserver ici le composer-card__footer existant -->
+
         <!-- Barre des boutons -->
         <div class="composer-card__footer">
 
@@ -308,6 +357,8 @@
               type="button"
               class="composer-tool-btn"
               title="Joindre un fichier"
+              [disabled]="isBusy()"
+              (click)="openAttachmentPicker()"
             >
               <mat-icon>attach_file</mat-icon>
             </button>

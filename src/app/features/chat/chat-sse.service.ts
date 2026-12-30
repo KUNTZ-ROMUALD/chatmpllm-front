@@ -306,7 +306,14 @@ export class ChatSseService {
       );
     }
 
-    if (response.status === 406 || response.status === 422) {
+    if (response.status === 422) {
+      return new ChatStreamError(
+        'invalid_request',
+        'Un ou plusieurs fichiers n’ont pas pu être préparés. Vérifiez leur état puis réessayez.',
+      );
+    }
+
+    if (response.status === 406) {
       return new ChatStreamError(
         'invalid_request',
         'La requête n’est pas valide.',
@@ -352,6 +359,7 @@ function toRequestBody(input: StreamInput): Record<string, unknown> {
     const body: Record<string, unknown> = {
       conversation_id: input.conversationId,
       user_message: input.userMessage,
+      attachment_ids: input.attachmentIds,
     };
 
     if (input.temperature !== undefined) {
@@ -366,6 +374,8 @@ function toRequestBody(input: StreamInput): Record<string, unknown> {
   }
 
   const body: Record<string, unknown> = {
+    conversation_id: input.conversationId,
+    attachment_ids: input.attachmentIds,
     provider_id: input.providerId,
     provider_model_id: input.providerModelId,
     api_key: input.apiKey,
@@ -380,6 +390,10 @@ function toRequestBody(input: StreamInput): Record<string, unknown> {
     body['history'] = input.history.map((message) => ({
       role: message.role,
       content: message.content,
+      ...(message.attachmentIds === undefined ||
+      message.attachmentIds.length === 0
+        ? {}
+        : { attachment_ids: message.attachmentIds }),
     }));
   }
 

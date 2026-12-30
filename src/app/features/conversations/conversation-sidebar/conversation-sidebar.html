@@ -1,28 +1,4 @@
 <aside class="conversation-sidebar" aria-label="Historique des conversations">
-  <header class="conversation-sidebar__header">
-    <div class="history-title-block">
-      <div class="section-kicker">
-        <span class="material-chip-icon">history</span>
-        <span>Sessions & Archives</span>
-      </div>
-      <h2>Historique des conversations</h2>
-      <p>
-        Retrouvez, filtrez et gérez l'ensemble de vos échanges synchronisés à travers tous vos fournisseurs IA.
-      </p>
-    </div>
-
-    <div class="history-header-actions">
-      <button type="button" class="secondary-action">
-        <span class="material-chip-icon">download</span>
-        <span>Exporter l'historique</span>
-      </button>
-      <button type="button" class="primary-action">
-        <span class="material-chip-icon">add</span>
-        <span>Nouvelle conversation</span>
-      </button>
-    </div>
-  </header>
-
   <section class="history-filter-card" aria-label="Filtres de l'historique">
     <div class="history-tools">
       <label class="search-field">
@@ -57,20 +33,6 @@
           (click)="setProviderFilter('anthropic')"
         >
           Anthropic
-        </button>
-        <button
-          type="button"
-          [class.filter-tabs__item--active]="providerFilter() === 'google'"
-          (click)="setProviderFilter('google')"
-        >
-          Google
-        </button>
-        <button
-          type="button"
-          [class.filter-tabs__item--active]="providerFilter() === 'mistral'"
-          (click)="setProviderFilter('mistral')"
-        >
-          Mistral
         </button>
       </div>
 
@@ -124,7 +86,7 @@
           @if (renameConversationId() === conversation.id) {
             <form
               class="rename-form"
-              (ngSubmit)="saveRename(conversation.id)"
+              (submit)="onRenameFormSubmit($event, conversation.id)"
             >
               <label [for]="'rename-' + conversation.id">
                 Nouveau titre
@@ -182,10 +144,10 @@
                 [attr.aria-current]="activeId() === conversation.id ? 'page' : null"
                 (click)="selectConversation(conversation.id)"
               >
-                <span class="conversation-item__title">
-                  {{ conversation.title ?? 'Nouvelle conversation' }}
-                </span>
-                <span class="model-badge">{{ conversation.providerId }}</span>
+    <span class="conversation-item__title">
+      {{ conversation.title ?? 'Nouvelle conversation' }}
+    </span>
+
                 @if (conversation.lastMessageAt; as lastMessageAt) {
                   <time
                     class="conversation-item__date"
@@ -196,38 +158,42 @@
                 } @else {
                   <span class="conversation-item__date">Aucun message</span>
                 }
-                <span class="conversation-preview">
-                  Conversation synchronisée prête à être reprise dans le Chat.
-                </span>
               </button>
 
-              <button
-                type="button"
-                class="open-chat-btn"
-                [disabled]="disabled"
-                (click)="selectConversation(conversation.id)"
-              >
-                Ouvrir
-              </button>
-            </div>
+              <div class="conversation-actions" aria-label="Actions sur la conversation">
+                <button
+                  class="conversation-icon-btn"
+                  type="button"
+                  [disabled]="disabled"
+                  [attr.aria-label]="'Ouvrir ' + (conversation.title ?? 'la conversation')"
+                  title="Ouvrir"
+                  (click)="selectConversation(conversation.id)"
+                >
+                  <span class="material-chip-icon" aria-hidden="true">open_in_new</span>
+                </button>
 
-            <div class="row-actions">
-              <button
-                type="button"
-                [disabled]="disabled"
-                [attr.aria-label]="'Renommer ' + (conversation.title ?? 'la conversation')"
-                (click)="startRename(conversation)"
-              >
-                Renommer
-              </button>
-              <button
-                type="button"
-                [disabled]="disabled"
-                [attr.aria-label]="'Supprimer ' + (conversation.title ?? 'la conversation')"
-                (click)="requestDeleteConfirmation(conversation.id)"
-              >
-                Supprimer
-              </button>
+                <button
+                  class="conversation-icon-btn"
+                  type="button"
+                  [disabled]="disabled"
+                  [attr.aria-label]="'Renommer ' + (conversation.title ?? 'la conversation')"
+                  title="Renommer"
+                  (click)="startRename(conversation)"
+                >
+                  <span class="material-chip-icon" aria-hidden="true">edit</span>
+                </button>
+
+                <button
+                  class="conversation-icon-btn conversation-icon-btn--delete"
+                  type="button"
+                  [disabled]="disabled"
+                  [attr.aria-label]="'Supprimer ' + (conversation.title ?? 'la conversation')"
+                  title="Supprimer"
+                  (click)="requestDeleteConfirmation(conversation.id)"
+                >
+                  <span class="material-chip-icon" aria-hidden="true">delete</span>
+                </button>
+              </div>
             </div>
           }
 
@@ -290,16 +256,41 @@
       </div>
     }
 
-    @if (hasNextPage()) {
+    @if (totalPages() > 1) {
       <footer class="history-pagination">
         <p>
-          Affichage de {{ loadedCount() }} sur {{ total() }} conversations archivées
+          Affichage de {{ pageStart() }} à {{ pageEnd() }} sur
+          {{ total() }} conversations archivées
         </p>
+
         <div class="pagination-actions">
-          <button type="button" disabled>Précédent</button>
-          <button type="button" class="pagination-active">1</button>
-          <button type="button" [disabled]="isLoadingMore()" (click)="loadAllAvailable()">2</button>
-          <button type="button" [disabled]="isLoadingMore()" (click)="loadAllAvailable()">Suivant</button>
+          <button
+            type="button"
+            [disabled]="currentPage() === 1 || isLoadingMore()"
+            (click)="loadPreviousPage()"
+          >
+            Précédent
+          </button>
+
+          @for (pageNumber of pageNumbers(); track pageNumber) {
+            <button
+              type="button"
+              [class.pagination-active]="currentPage() === pageNumber"
+              [attr.aria-current]="currentPage() === pageNumber ? 'page' : null"
+              [disabled]="isLoadingMore()"
+              (click)="goToPage(pageNumber)"
+            >
+              {{ pageNumber }}
+            </button>
+          }
+
+          <button
+            type="button"
+            [disabled]="!hasNextPage() || isLoadingMore()"
+            (click)="loadNextPage()"
+          >
+            Suivant
+          </button>
         </div>
       </footer>
     }
