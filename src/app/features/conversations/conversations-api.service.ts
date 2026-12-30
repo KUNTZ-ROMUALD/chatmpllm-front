@@ -36,6 +36,18 @@ interface ApiConversation extends ApiConversationListItem {
   updated_at: string;
 }
 
+interface ApiConversationMessageAttachment {
+  id: string;
+  conversation_id: string;
+  message_id: string;
+  original_filename: string;
+  detected_content_type: string;
+  size_bytes: number;
+  status: 'pending' | 'processing' | 'ready' | 'failed';
+  created_at: string;
+  updated_at: string;
+}
+
 interface ApiConversationMessage {
   id: string;
   conversation_id: string;
@@ -45,6 +57,7 @@ interface ApiConversationMessage {
   token_count: number | null;
   created_at: string;
   updated_at: string;
+  attachments: ApiConversationMessageAttachment[];
 }
 
 interface CreateConversationRequest {
@@ -229,5 +242,16 @@ function mapConversationMessage(
     tokenCount: response.token_count,
     createdAt: response.created_at,
     updatedAt: response.updated_at,
+    attachments: response.attachments.map((attachment) => ({
+      id: attachment.id,
+      conversationId: attachment.conversation_id,
+      messageId: attachment.message_id,
+      originalFilename: attachment.original_filename,
+      detectedContentType: attachment.detected_content_type,
+      sizeBytes: attachment.size_bytes,
+      status: attachment.status,
+      createdAt: attachment.created_at,
+      updatedAt: attachment.updated_at,
+    })),
   };
 }

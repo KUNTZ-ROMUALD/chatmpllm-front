@@ -122,7 +122,9 @@ function parseMetaEvent(value: Record<string, unknown>): MetaEvent {
   if (
     typeof value['timestamp'] !== 'string' ||
     typeof value['provider'] !== 'string' ||
-    typeof value['model'] !== 'string'
+    typeof value['model'] !== 'string' ||
+    (value['warning'] !== undefined &&
+      typeof value['warning'] !== 'string')
   ) {
     throw invalidStreamError();
   }
@@ -132,6 +134,9 @@ function parseMetaEvent(value: Record<string, unknown>): MetaEvent {
     timestamp: value['timestamp'],
     provider: value['provider'],
     model: value['model'],
+    ...(value['warning'] === undefined
+      ? {}
+      : { warning: value['warning'] }),
   };
 }
 

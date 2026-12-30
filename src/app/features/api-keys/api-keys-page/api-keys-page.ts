@@ -197,18 +197,20 @@ export class ApiKeysPage implements OnInit {
     }
 
     this.selectedProviderId.set(value);
+    this.isEditorOpen.set(false);
     this.isDeleteConfirmationOpen.set(false);
     this.clearMessages();
 
+    // Actualise d’abord les statuts en invité, puis prépare le libellé existant.
     if (this.isGuestMode()) {
       this.updateGuestKeyStatus();
-    } else {
-      const existingKey = this.keyStatuses().find(
-        (key) => key.providerId === value,
-      );
-      this.isEditorOpen.set(existingKey === undefined);
-      this.resetForm(existingKey?.keyLabel ?? '');
     }
+
+    const existingKey = this.keyStatuses().find(
+      (key) => key.providerId === value,
+    );
+
+    this.resetForm(existingKey?.keyLabel ?? '');
   }
 
   startEditing(): void {
@@ -224,11 +226,12 @@ export class ApiKeysPage implements OnInit {
   }
 
   cancelEditing(): void {
-    if (this.selectedKeyStatus() === null) {
+    if (this.isSaving() || this.isDeleting()) {
       return;
     }
 
     this.isEditorOpen.set(false);
+    this.isDeleteConfirmationOpen.set(false);
     this.resetForm(this.selectedKeyStatus()?.keyLabel ?? '');
     this.clearMessages();
   }
@@ -336,6 +339,25 @@ export class ApiKeysPage implements OnInit {
           );
         },
       });
+  }
+  openDeleteConfirmationForProvider(providerId: string): void {
+    const providerExists = this.providers().some(
+      (provider) => provider.id === providerId && provider.is_active,
+    );
+
+    if (
+      !providerExists ||
+      this.keyStatusFor(providerId) === null ||
+      this.isSaving() ||
+      this.isDeleting()
+    ) {
+      return;
+    }
+
+    this.selectedProviderId.set(providerId);
+    this.isEditorOpen.set(false);
+    this.isDeleteConfirmationOpen.set(true);
+    this.clearMessages();
   }
 
   requestDeleteConfirmation(): void {
@@ -541,12 +563,6 @@ export class ApiKeysPage implements OnInit {
           isActive: true,
         })),
     );
-
-    if (this.selectedKeyStatus()) {
-      this.isEditorOpen.set(false);
-    } else {
-      this.isEditorOpen.set(true);
-    }
   }
 
   private onKeySaved(savedKey: ApiKey): void {

@@ -1,0 +1,93 @@
+@if (displayMode() === 'draft') {
+  @if (attachments().length > 0) {
+    <ul class="attachment-list" aria-label="Fichiers sélectionnés">
+      @for (attachment of attachments(); track attachment.localId) {
+        <li
+          class="attachment-item"
+          [class.attachment-item--error]="attachment.status === 'error'"
+          [class.attachment-item--uploading]="attachment.status === 'uploading'"
+        >
+          <div class="attachment-item__preview" aria-hidden="true">
+            <div class="attachment-document">
+              <span class="attachment-document__line attachment-document__line--short"></span>
+              <span class="attachment-document__line"></span>
+              <span class="attachment-document__line attachment-document__line--medium"></span>
+              <span class="attachment-document__line attachment-document__line--long"></span>
+            </div>
+
+            <span class="attachment-item__type-badge">
+              {{ fileTypeBadge(attachment) }}
+            </span>
+          </div>
+
+          <div class="attachment-item__details">
+            <span class="attachment-item__name">
+              {{ attachment.originalFilename }}
+            </span>
+
+            <span class="attachment-item__meta">
+              {{ typeLabel(attachment) }} ·
+              {{ formattedSize(attachment.sizeBytes) }} ·
+              {{ statusLabel(attachment) }}
+            </span>
+
+            @if (attachment.errorMessage; as errorMessage) {
+              <span class="attachment-item__error" role="alert">
+                {{ errorMessage }}
+              </span>
+            }
+          </div>
+
+          @if (canRemove(attachment)) {
+            <button
+              type="button"
+              class="attachment-item__remove"
+              [attr.aria-label]="'Retirer ' + attachment.originalFilename"
+              (click)="removeAttachment.emit(attachment.localId)"
+            >
+              <span class="material-icons" aria-hidden="true">close</span>
+            </button>
+          }
+        </li>
+      }
+    </ul>
+  }
+} @else {
+  @if (messageAttachments().length > 0) {
+    <section class="message-attachments">
+      <p class="message-attachments__heading">
+        Fichiers associés à ce message
+      </p>
+
+      <ul class="message-attachments__list">
+        @for (attachment of messageAttachments(); track attachment.id) {
+          <li
+            class="message-attachment"
+            [class.message-attachment--failed]="attachment.status === 'failed'"
+          >
+            <span class="message-attachment__type" aria-hidden="true">
+              {{ messageTypeLabel(attachment.detectedContentType) }}
+            </span>
+
+            <span class="message-attachment__details">
+              <span class="message-attachment__name">
+                {{ attachment.originalFilename }}
+              </span>
+              <span class="message-attachment__meta">
+                {{ messageTypeLabel(attachment.detectedContentType) }}
+                · {{ formattedSize(attachment.sizeBytes) }}
+              </span>
+            </span>
+
+            <span
+              class="message-attachment__status"
+              [attr.role]="attachment.status === 'failed' ? 'alert' : 'status'"
+            >
+              {{ messageStatusLabel(attachment.status) }}
+            </span>
+          </li>
+        }
+      </ul>
+    </section>
+  }
+}

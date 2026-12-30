@@ -1,0 +1,256 @@
+:host {
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
+
+.attachment-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.45rem;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.attachment-item {
+  position: relative;
+  display: flex;
+  flex: 0 1 10rem;
+  flex-direction: column;
+  gap: 0.35rem;
+  width: 10rem;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0.4rem;
+  border: 1px solid #dbe3ee;
+  border-radius: 0.65rem;
+  background: #fff;
+  box-sizing: border-box;
+}
+
+.attachment-item__preview {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 3.25rem;
+  overflow: hidden;
+  border: 1px solid #e3eaf5;
+  background: #f8faff;
+}
+
+.attachment-document {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  width: 78%;
+  padding: 0.4rem;
+  border-radius: 0.2rem;
+  background: #fff;
+  box-shadow: 0 1px 4px rgb(15 23 42 / 12%);
+}
+
+.attachment-document__line {
+  display: block;
+  width: 80%;
+  height: 0.2rem;
+  border-radius: 1rem;
+  background: #cbd2df;
+}
+
+.attachment-document__line--short {
+  width: 50%;
+  height: 0.3rem;
+  background: #64748b;
+}
+
+.attachment-document__line--medium {
+  width: 65%;
+}
+
+.attachment-document__line--long {
+  width: 92%;
+}
+
+.attachment-item__type-badge {
+  position: absolute;
+  bottom: 0.4rem;
+  left: 0.4rem;
+  padding: 0.12rem 0.35rem;
+  border-radius: 0.35rem;
+  background: #fee2e2;
+  color: #991b1b;
+  font-size: 0.58rem;
+  font-weight: 700;
+}
+
+.attachment-item__details {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 0.1rem;
+  padding-right: 0.25rem;
+}
+
+.attachment-item__name,
+.attachment-item__meta,
+.attachment-item__error {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.attachment-item__name {
+  color: #0b1c30;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.attachment-item__meta {
+  color: #64748b;
+  font-size: 0.68rem;
+}
+
+.attachment-item__error {
+  color: #b91c1c;
+  font-size: 0.7rem;
+}
+
+.attachment-item--uploading {
+  border-style: dashed;
+}
+
+.attachment-item--error {
+  border-color: #fca5a5;
+  background: #fef2f2;
+}
+
+.attachment-item__remove {
+  position: absolute;
+  top: 0.65rem;
+  right: 0.65rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.55rem;
+  height: 1.55rem;
+  border: 0;
+  border-radius: 50%;
+  background: #64748b;
+  color: #fff;
+  cursor: pointer;
+}
+
+.attachment-item__remove .material-icons {
+  font-size: 1rem;
+}
+
+.attachment-item__remove:hover {
+  background: #334155;
+}
+
+.attachment-item__remove:focus-visible {
+  outline: 2px solid #005fe6;
+  outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+  .attachment-item {
+    flex-basis: min(10rem, 100%);
+  }
+}
+.message-attachments {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.35rem;
+  width: 100%;
+  min-width: 0;
+  margin-top: 0.45rem;
+}
+
+.message-attachments__heading {
+  margin: 0;
+  color: #64748b;
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.message-attachments__list {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.35rem;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.message-attachment {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.2rem 0.5rem;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid #dbe3ee;
+  border-radius: 0.65rem;
+  background: #fff;
+  color: #0b1c30;
+  box-sizing: border-box;
+}
+
+.message-attachment__type {
+  grid-row: span 2;
+  padding: 0.15rem 0.35rem;
+  border-radius: 0.35rem;
+  background: #eff4ff;
+  color: #1d4ed8;
+  font-size: 0.65rem;
+  font-weight: 700;
+}
+
+.message-attachment__details {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 0.1rem;
+}
+
+.message-attachment__name,
+.message-attachment__meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.message-attachment__name {
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.message-attachment__meta {
+  color: #64748b;
+  font-size: 0.68rem;
+}
+
+.message-attachment__status {
+  grid-column: 2;
+  color: #475569;
+  font-size: 0.68rem;
+}
+
+.message-attachment--failed {
+  border-color: #fca5a5;
+  background: #fef2f2;
+}
+
+.message-attachment--failed .message-attachment__status {
+  color: #b91c1c;
+  font-weight: 600;
+}

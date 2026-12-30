@@ -215,8 +215,8 @@
 .conversation-row {
   position: relative;
   display: grid;
-  gap: 10px;
-  padding: 20px;
+  gap: 8px;
+  padding: 12px 16px;
   border: 1px solid rgba(194, 198, 215, 0.45);
   border-radius: 16px;
   background: #ffffff;
@@ -230,7 +230,7 @@
 .conversation-item {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 16px;
+  gap: 4px;
   align-items: center;
 }
 
@@ -244,6 +244,46 @@
   color: inherit;
   text-align: left;
   cursor: pointer;
+}
+.conversation-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.conversation-icon-btn {
+  width: 36px;
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  background: #e5eeff;
+  color: #0049b4;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+
+  &:hover:not(:disabled) {
+    background: #d5e5ff;
+    color: #003a91;
+  }
+
+  &:focus-visible {
+    outline: 2px solid #005fe6;
+    outline-offset: 2px;
+  }
+
+  .material-chip-icon {
+    font-size: 18px;
+  }
+}
+
+.conversation-icon-btn--delete:hover:not(:disabled) {
+  background: #ffdad6;
+  color: #ba1a1a;
 }
 
 .conversation-item__title {
@@ -349,9 +389,17 @@ button:disabled {
 }
 
 @media (max-width: 720px) {
-  .conversation-row,
-  .conversation-item {
+  .conversation-row {
     grid-template-columns: 1fr;
+  }
+
+  .conversation-item {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+
+  .conversation-actions {
+    gap: 2px;
   }
 
   .row-actions {

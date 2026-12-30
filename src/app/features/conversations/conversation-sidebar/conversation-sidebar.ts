@@ -28,6 +28,7 @@ import {
 } from '../conversation.models';
 
 const CONVERSATIONS_PAGE_SIZE = 10;
+const MAX_VISIBLE_PAGE_BUTTONS = 5;
 type ConversationDateFilter = 'all' | 'today' | 'week';
 type ConversationProviderFilter = 'all' | 'openai' | 'anthropic' | 'google' | 'mistral';
 
@@ -65,7 +66,7 @@ export class ConversationSidebar implements OnInit {
   readonly dateFilter = signal<ConversationDateFilter>('all');
   readonly providerFilter = signal<ConversationProviderFilter>('all');
   readonly total = signal(0);
-  readonly nextOffset = signal(0);
+
   readonly hasLoaded = signal(false);
   readonly isInitialLoading = signal(false);
   readonly isLoadingMore = signal(false);
@@ -87,7 +88,7 @@ export class ConversationSidebar implements OnInit {
     ],
   });
 
-  readonly hasNextPage = computed(() => this.nextOffset() < this.total());
+
 
   readonly filteredConversations = computed(() => {
     const query = this.searchTerm().trim().toLocaleLowerCase();
@@ -107,7 +108,46 @@ export class ConversationSidebar implements OnInit {
 
   readonly visibleConversations = this.filteredConversations;
 
-  readonly loadedCount = computed(() => this.conversations().length);
+  readonly currentPage = signal(1);
+
+  readonly totalPages = computed(() =>
+    Math.max(1, Math.ceil(this.total() / CONVERSATIONS_PAGE_SIZE)),
+  );
+
+  readonly hasNextPage = computed(
+    () => this.currentPage() < this.totalPages(),
+  );
+
+  readonly pageNumbers = computed(() => {
+    const pageCount = this.totalPages();
+    const currentPage = this.currentPage();
+    const firstPage = Math.max(
+      1,
+      Math.min(
+        currentPage - Math.floor(MAX_VISIBLE_PAGE_BUTTONS / 2),
+        pageCount - MAX_VISIBLE_PAGE_BUTTONS + 1,
+      ),
+    );
+    const lastPage = Math.min(
+      pageCount,
+      firstPage + MAX_VISIBLE_PAGE_BUTTONS - 1,
+    );
+
+    return Array.from(
+      { length: lastPage - firstPage + 1 },
+      (_, index) => firstPage + index,
+    );
+  });
+
+  readonly pageStart = computed(() =>
+    this.total() === 0
+      ? 0
+      : (this.currentPage() - 1) * CONVERSATIONS_PAGE_SIZE + 1,
+  );
+
+  readonly pageEnd = computed(() =>
+    Math.min(this.currentPage() * CONVERSATIONS_PAGE_SIZE, this.total()),
+  );
   readonly filteredCount = computed(() => this.filteredConversations().length);
 
   ngOnInit(): void {
@@ -194,6 +234,11 @@ export class ConversationSidebar implements OnInit {
       });
   }
 
+  onRenameFormSubmit(event: SubmitEvent, conversationId: string): void {
+    event.preventDefault();
+    this.saveRename(conversationId);
+  }
+
   requestDeleteConfirmation(conversationId: string): void {
     if (this.isRenaming() || this.isDeleting()) {
       return;
@@ -240,7 +285,7 @@ export class ConversationSidebar implements OnInit {
   }
 
   loadFirstPage(): void {
-    this.loadPage(0);
+    this.loadPage(1);
   }
 
   loadNextPage(): void {
@@ -252,24 +297,33 @@ export class ConversationSidebar implements OnInit {
       return;
     }
 
-    this.loadPage(this.nextOffset());
+    this.loadPage(this.currentPage() + 1);
   }
-
-  retry(): void {
-    if (this.hasLoaded()) {
-      this.loadNextPage();
-    } else {
-      this.loadFirstPage();
-    }
-  }
-
-  loadAllAvailable(): void {
-    if (!this.hasNextPage() || this.isInitialLoading() || this.isLoadingMore()) {
+  loadPreviousPage(): void {
+    if (this.currentPage() <= 1 || this.isInitialLoading() || this.isLoadingMore()) {
       return;
     }
 
-    this.loadNextPage();
+    this.loadPage(this.currentPage() - 1);
   }
+  goToPage(pageNumber: number): void {
+    if (
+      pageNumber < 1 ||
+      pageNumber > this.totalPages() ||
+      pageNumber === this.currentPage() ||
+      this.isInitialLoading() ||
+      this.isLoadingMore()
+    ) {
+      return;
+    }
+
+    this.loadPage(pageNumber);
+  }
+
+  retry(): void {
+    this.loadPage(this.currentPage());
+  }
+
 
   private onConversationRenamed(conversation: Conversation): void {
     this.renameConversationId.set(null);
@@ -288,7 +342,6 @@ export class ConversationSidebar implements OnInit {
 
     this.conversations.set(remainingConversations);
     this.total.set(remainingTotal);
-    this.nextOffset.set(remainingConversations.length);
     this.pendingDeleteConversationId.set(null);
     this.actionFeedback.set('La conversation a été supprimée.');
 
@@ -300,24 +353,40 @@ export class ConversationSidebar implements OnInit {
       this.conversationDeleted.emit(conversationId);
     }
 
-    if (remainingConversations.length === 0 && remainingTotal > 0) {
-      this.refreshHistory();
+    if (remainingTotal === 0) {
+      this.currentPage.set(1);
+      return;
     }
+
+    const lastAvailablePage = Math.max(
+      1,
+      Math.ceil(remainingTotal / CONVERSATIONS_PAGE_SIZE),
+    );
+    const targetPage = Math.min(this.currentPage(), lastAvailablePage);
+
+    this.currentPage.set(targetPage);
+    this.loadPage(targetPage);
   }
 
   private refreshHistory(): void {
     this.conversations.set([]);
     this.total.set(0);
-    this.nextOffset.set(0);
+    this.currentPage.set(1);
     this.hasLoaded.set(false);
     this.loadFirstPage();
   }
 
-  private loadPage(offset: number): void {
-    const isFirstPage = offset === 0;
+  private loadPage(pageNumber: number): void {
+    if (this.isInitialLoading() || this.isLoadingMore()) {
+      return;
+    }
+
+    const isInitialLoad = !this.hasLoaded();
+    const offset = (pageNumber - 1) * CONVERSATIONS_PAGE_SIZE;
 
     this.loadError.set(null);
-    if (isFirstPage) {
+
+    if (isInitialLoad) {
       this.isInitialLoading.set(true);
     } else {
       this.isLoadingMore.set(true);
@@ -337,11 +406,10 @@ export class ConversationSidebar implements OnInit {
       )
       .subscribe({
         next: (page) => {
-          this.conversations.update((current) =>
-            isFirstPage ? page.items : [...current, ...page.items],
-          );
+          // Une navigation affiche une seule page, elle ne l'ajoute pas à la précédente.
+          this.conversations.set(page.items);
           this.total.set(page.total);
-          this.nextOffset.set(page.offset + page.limit);
+          this.currentPage.set(pageNumber);
           this.hasLoaded.set(true);
         },
         error: () => {
@@ -349,13 +417,14 @@ export class ConversationSidebar implements OnInit {
         },
       });
   }
+
   private refreshHistoryAfterCreation(): void {
     // Réinitialise l'état de pagination pour que la nouvelle première page
     // vienne du serveur, où la conversation créée est en tête.
     this.searchTerm.set('');
     this.conversations.set([]);
     this.total.set(0);
-    this.nextOffset.set(0);
+    this.currentPage.set(1);
     this.hasLoaded.set(false);
     this.loadError.set(null);
 

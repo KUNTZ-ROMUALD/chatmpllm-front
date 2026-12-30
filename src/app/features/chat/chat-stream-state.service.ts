@@ -45,6 +45,8 @@ export interface ChatSendRequest {
   temperature?: number | null;
   maxOutputTokens?: number | null;
   guest?: GuestChatSettings;
+  conversationId: string;
+  attachmentIds: readonly string[];
 }
 
 @Injectable({ providedIn: 'root' })
@@ -74,6 +76,8 @@ export class ChatStreamStateService implements OnDestroy {
   readonly error = this.errorState.asReadonly();
   readonly assistantResponseNotSaved =
     this.assistantResponseNotSavedState.asReadonly();
+  private readonly warningState = signal<string | null>(null);
+  readonly warning = this.warningState.asReadonly();
 
   send(request: ChatSendRequest): void {
     if (
@@ -86,6 +90,7 @@ export class ChatStreamStateService implements OnDestroy {
 
     this.streamBuffer.reset();
     this.errorState.set(null);
+    this.warningState.set(null);
     this.assistantResponseNotSavedState.set(false);
     this.streamHasStarted = false;
     this.terminalEventReceived = false;
@@ -177,6 +182,7 @@ export class ChatStreamStateService implements OnDestroy {
             (conversationId): StreamInput => ({
               mode: 'conversation',
               conversationId,
+              attachmentIds: request.attachmentIds,
               userMessage: request.userMessage,
               ...optionalParameters,
             }),
@@ -226,6 +232,8 @@ export class ChatStreamStateService implements OnDestroy {
       apiKey: guest.apiKey,
       userMessage: request.userMessage,
       systemMessage: guest.systemMessage ?? null,
+      conversationId: request.conversationId,
+      attachmentIds: request.attachmentIds,
       ...(guest.history === undefined ? {} : {history: guest.history}),
       ...optionalParameters,
     };
@@ -243,6 +251,7 @@ export class ChatStreamStateService implements OnDestroy {
 
       case 'meta':
         this.statusState.set('streaming');
+        this.warningState.set(event.warning ?? null);
         return;
 
       case 'token':
@@ -287,6 +296,7 @@ export class ChatStreamStateService implements OnDestroy {
 
     this.streamBuffer.reset();
     this.errorState.set(null);
+    this.warningState.set(null);
     this.assistantResponseNotSavedState.set(false);
     this.streamStartedState.set(false);
 
